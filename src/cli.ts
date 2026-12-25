@@ -1,12 +1,6 @@
 import { runRehearsal } from "./forklab.js";
 import { SdkAdapter } from "./adapter.js";
-import { demoScenarios } from "./scenarios.js";
-
-const SEED = [
-  "printf '120 sale\\n-40 refund\\n75 sale\\n' > /tmp/shop-ledger.txt",
-  "nohup sh -c 'while true; do echo \"1 sale\" >> /tmp/shop-ledger.txt; sleep 5; done' >/dev/null 2>&1 &",
-  "echo seeded",
-].join("; ");
+import { demoScenarios, SEED_SHELL } from "./scenarios.js";
 
 async function main(): Promise<void> {
   const fake = process.argv.includes("--fake");
@@ -30,7 +24,7 @@ async function main(): Promise<void> {
   try {
     const report = await runRehearsal(adapter, {
       image: process.env.FORKLAB_IMAGE ?? "docker.io/library/busybox:latest",
-      seedShell: SEED,
+      seedShell: SEED_SHELL,
       scenarios: demoScenarios,
     });
     for (const v of report.verdicts) {
