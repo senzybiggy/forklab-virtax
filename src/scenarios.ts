@@ -10,6 +10,21 @@ export interface Scenario {
   invariants: { name: string; command: string }[];
 }
 
+/** Seed for the source machine: a shop ledger plus a live writer process
+ * appending to it, so a captured point carries real running state.
+ * Commands are newline-joined, never `;`-joined: the writer line ends in
+ * `&` (background), and `&;` is a syntax error in sh — that exact bug
+ * failed the first host spike at seed time. The writer runs from a named
+ * script so the kill-writer fault's `pkill -f shop-writer` matches it. */
+export const SEED_SHELL = [
+  "printf '120 sale\\n-40 refund\\n75 sale\\n' > /tmp/shop-ledger.txt",
+  "cat > /tmp/shop-writer.sh <<'EOF'",
+  "while true; do echo \"1 sale\" >> /tmp/shop-ledger.txt; sleep 5; done",
+  "EOF",
+  "nohup sh /tmp/shop-writer.sh >/dev/null 2>&1 &",
+  "echo seeded",
+].join("\n");
+
 export const demoScenarios: Scenario[] = [
   {
     id: "control",
