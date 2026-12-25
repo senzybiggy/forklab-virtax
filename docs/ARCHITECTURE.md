@@ -8,7 +8,7 @@
                  │        │ seed state + writer               ├─▶ fork: control          │
                  │        │                                   ├─▶ fork: kill-writer      │
                  │   isolated net, egress=false               ├─▶ fork: disk-pressure    │
-                 │                                            └─▶ fork: egress-cut       │
+                 │                                            └─▶ fork: egress-cut + schema-migration       │
                  │   each fork: own network, egress denied, fault via exec,            │
                  │   invariants via exec, verdict → hash-chained ledger                │
                  └───────────────────────────────────────────────────────────────────────┘
@@ -26,7 +26,7 @@
 | Network per fork + `egress: false` + `setEgress` | Rehearsal can never reach production/internet |
 | `machine.exec` | Fault injection + invariant oracle, no SSH/agent |
 | Labels | Every resource tagged `forklab=1` for cleanup/audit |
-| (next) Port `point()` | Promotion: route traffic to passing fork; rollback = route back |
+| (next) Port `point()` | Promotion: route traffic to passing fork; rollback = route back. **Unproven**: ingress was dead in spike env |
 
 ## Safety properties
 
@@ -47,3 +47,14 @@ different verdict mechanism, no LLM, roadmap-aligned with Virtax's
 "AI sandboxes / host+guest services / integration points" only in that
 it is an app on top — judged on engineering: exact-state forks,
 isolation proof, mechanical gate.
+
+## Report + audit
+`src/report.ts` renders the same run three ways: terminal verdicts,
+Markdown (README/video), JSON (full hash-chained ledger + summary:
+capture/fork/total timings, invariant counts). CLI exit codes:
+0 promotable, 2 BLOCKED, 1 error — CI can gate a deploy on ForkLab.
+
+## Verified spike
+Real single-node cluster PASS 25 Dec 2026, run #2 (2m57s workflow,
+2m38s host-spike step): actions/runs/51830925379, commit 3d45be0.
+Ephemeral CI host, not the final own-server demo; ingress unproven.

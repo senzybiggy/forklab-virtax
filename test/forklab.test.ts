@@ -89,3 +89,49 @@ test("promotion gate blocks when an invariant fails", async () => {
     await ctl.close();
   }
 });
+
+import { formatJson, formatMarkdown, reportSummary } from "../src/report.js";
+import { parseArgs } from "../src/cli.js";
+
+test("parallel forks + report formats carry timings and ledger", async () => {
+  const ctl = await control({
+    exec: async ({ command }) => {
+      const shell = command.join(" ");
+      if (shell.includes("wget")) return { code: shell.includes("! wget") ? 0 : 1, errors: "unreachable" };
+      return { code: 0, output: "ok\n" };
+    },
+  });
+  process.env.VIRTAX_API = "fake.local";
+  const adapter = await SdkAdapter.fromEnv();
+  try {
+    const report = await runRehearsal(adapter, {
+      image: "docker.io/library/busybox:latest",
+      seedShell: SEED_SHELL,
+      scenarios: demoScenarios,
+      parallel: true,
+    });
+    assert.equal(report.parallel, true);
+    assert.equal(report.verdicts.length, 5);
+    assert.ok(report.captureMs >= 0 && report.totalMs >= report.captureMs);
+    assert.ok(report.ledger.length > 20 && report.ledgerValid);
+    const s = reportSummary(report);
+    assert.equal(s.passed, 5);
+    assert.equal(s.checks, 13);
+    assert.ok(formatMarkdown(report).includes("PROMOTABLE"));
+    const parsed = JSON.parse(formatJson(report));
+    assert.equal(parsed.summary.promotable, true);
+    assert.equal(parsed.report.ledger.length, report.ledger.length);
+    // Memory-resume + migration scenarios are part of the demo set.
+    assert.ok(demoScenarios.some((x) => x.id === "schema-migration"));
+    assert.ok(demoScenarios[0].invariants.some((i) => i.name === "writer-alive-after-resume"));
+  } finally {
+    await adapter.close().catch(() => {});
+    await ctl.close();
+  }
+});
+
+test("CLI arg parsing", () => {
+  assert.deepEqual(parseArgs(["demo", "--fake", "--parallel", "--json", "--out", "r.json"]),
+    { help: false, fake: true, parallel: true, json: true, markdown: false, out: "r.json" });
+  assert.equal(parseArgs(["--help"]).help, true);
+});

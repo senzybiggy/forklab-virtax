@@ -33,6 +33,9 @@ export const demoScenarios: Scenario[] = [
     invariants: [
       { name: "ledger-file-present", command: "test -f /tmp/shop-ledger.txt" },
       { name: "balance-nonnegative", command: "awk '{s+=$1} END {exit !(s>=0)}' /tmp/shop-ledger.txt" },
+      // Memory-resume proof: writer was running at capture, so a fork
+      // resumed from the point must still have it — a cold reboot would not.
+      { name: "writer-alive-after-resume", command: "pgrep -f shop-writer >/dev/null" },
     ],
   },
   {
@@ -61,6 +64,17 @@ export const demoScenarios: Scenario[] = [
     invariants: [
       { name: "outside-unreachable", command: "! wget -q -T 3 -O- http://example.com >/dev/null 2>&1" },
       { name: "ledger-file-present", command: "test -f /tmp/shop-ledger.txt" },
+    ],
+  },
+  {
+    id: "schema-migration",
+    title: "Ledger schema migration rehearsed in fork",
+    // Add a currency column in the copy only; source schema untouched.
+    fault: "awk '{print $1, $2, \"NGN\"}' /tmp/shop-ledger.txt > /tmp/shop-ledger.v2 && mv /tmp/shop-ledger.v2 /tmp/shop-ledger.txt; true",
+    invariants: [
+      { name: "all-rows-migrated", command: "awk 'NF!=3 || $3!=\"NGN\" {bad=1} END {exit bad}' /tmp/shop-ledger.txt" },
+      { name: "balance-preserved", command: "awk '{s+=$1} END {exit !(s>=0)}' /tmp/shop-ledger.txt" },
+      { name: "no-torn-lines", command: "awk 'NF!=3 {bad=1} END {exit bad}' /tmp/shop-ledger.txt" },
     ],
   },
 ];

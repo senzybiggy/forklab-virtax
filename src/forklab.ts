@@ -1,4 +1,4 @@
-import { Ledger } from "./ledger.js";
+import { Ledger, type LedgerEntry } from "./ledger.js";
 import type { Scenario } from "./scenarios.js";
 
 /** Minimal surface ForkLab needs from Virtax. The real adapter wraps the
@@ -31,7 +31,12 @@ export interface ForkVerdict {
 export interface RehearsalReport {
   sourceMachine: string;
   point: string;
+  startedAt: string;
+  captureMs: number;
+  totalMs: number;
+  parallel: boolean;
   verdicts: ForkVerdict[];
+  ledger: readonly LedgerEntry[];
   /** Promotion gate: true only if every fork proved every invariant. */
   promotable: boolean;
   ledgerHead: string;
@@ -40,8 +45,10 @@ export interface RehearsalReport {
 
 export async function runRehearsal(
   vx: VirtaxAdapter,
-  opts: { image: string; seedShell: string; scenarios: Scenario[]; keepForks?: boolean },
+  opts: { image: string; seedShell: string; scenarios: Scenario[]; keepForks?: boolean; parallel?: boolean },
 ): Promise<RehearsalReport> {
+  const startedAt = new Date().toISOString();
+  const run0 = Date.now();
   const ledger = new Ledger();
   const nets: string[] = [];
   const forks: string[] = [];
@@ -59,10 +66,10 @@ export async function runRehearsal(
 
     const t0 = Date.now();
     point = await vx.capturePoint(source, "forklab-rehearsal-point");
-    ledger.add("point-captured", { point, captureMs: Date.now() - t0 });
+    const captureMs = Date.now() - t0;
+    ledger.add("point-captured", { point, captureMs });
 
-    const verdicts: ForkVerdict[] = [];
-    for (const sc of opts.scenarios) {
+    const runScenario = async (sc: Scenario): Promise<ForkVerdict> => {
       const net = await vx.createIsolatedNetwork(`forklab-${sc.id}`);
       nets.push(net);
       const f0 = Date.now();
@@ -81,13 +88,18 @@ export async function runRehearsal(
         ledger.add("invariant", { scenario: sc.id, name: inv.name, ok: r.code === 0 });
       }
       const passed = checks.every((c) => c.ok);
-      verdicts.push({ scenario: sc.id, title: sc.title, machineId: fork, forkMs, passed, checks });
       ledger.add("verdict", { scenario: sc.id, passed });
-    }
+      return { scenario: sc.id, title: sc.title, machineId: fork, forkMs, passed, checks };
+    };
+    // Parallel forks share one point: each resumes exact state on its own
+    // egress-denied network. Sequential remains available for small hosts.
+    const verdicts = opts.parallel
+      ? await Promise.all(opts.scenarios.map(runScenario))
+      : await opts.scenarios.reduce<Promise<ForkVerdict[]>>(async (acc, sc) => [...await acc, await runScenario(sc)], Promise.resolve([]));
 
     const promotable = verdicts.every((v) => v.passed);
     ledger.add("promotion-gate", { promotable });
-    return { sourceMachine: source, point, verdicts, promotable, ledgerHead: ledger.head(), ledgerValid: ledger.verify() };
+    return { sourceMachine: source, point, startedAt, captureMs, totalMs: Date.now() - run0, parallel: !!opts.parallel, verdicts, ledger: ledger.all(), promotable, ledgerHead: ledger.head(), ledgerValid: ledger.verify() };
   } finally {
     if (!opts.keepForks) {
       for (const f of forks.reverse()) await vx.stopAndRemove(f).catch(() => {});

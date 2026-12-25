@@ -1,34 +1,32 @@
 # Virtax build plan — ForkLab (deadline 2 Jan 2027 23:59 WAT)
 
-## Done 25 Dec (local, verified)
-- Registered solo (parent agent), repo starred.
-- ForkLab engine/scenarios/ledger/CLI on official SDK `virtax@0.1.21`.
-- Tests 3/3 on `virtax/testing` fake control plane; `demo:fake` PASS,
-  gate PROMOTABLE, ledger valid.
-- Host spike script + manual GitHub Actions workflow ready.
-- `virtax-install` 0.1.21 downloaded locally; single-node template inspected.
+## Verified
+- Registered solo, repo starred, public repo senzybiggy/forklab-virtax.
+- Engine/scenarios/ledger/CLI/report on official SDK `virtax@0.1.21`.
+- Tests 6/6 on `virtax/testing` fake control plane incl. seed-shell
+  regression, parallel forks, report formats, gate-blocks.
+- **Real cluster spike run #2 PASS** 25 Dec 2026:
+  https://github.com/senzybiggy/forklab-virtax/actions/runs/51830925379
+  commit 3d45be0, workflow 2m57s, host-spike step 2m38s.
+  Run #1 seed `&;` failure fixed + regression-tested.
 
-## Blocked / unverified
-- No real Virtax cluster yet: Rocky VM has no `/dev/kvm`; M1 Mac cannot host.
-- GitHub Actions spike not run: needs public repo push (exact action below).
-- Real fork timing, egress proof, DKMS module on Azure kernel: unproven
-  until spike runs. Azure/cloud kernel flavour may be refused by installer.
-- GCP trial = proven route but needs Dammy card go-ahead (hold only).
+## Honest blockers / caveats
+- Spike host = ephemeral GitHub Actions runner, NOT final own server.
+  Persistent server still needed for final demo (rules: own server).
+  No card/server decision taken yet; GCP trial is proven route,
+  needs Dammy card go-ahead (identity hold only, never upgrade).
+- Ingress/public-port promotion unproven (ingress dead in spike env).
+  Do not claim traffic switching until proven on persistent server.
+- Per-fork cluster timings: CLI prints them every run
+  (--markdown/--json); capture them from the server run for README.
 
-## Exact next step (needs parent/Dammy go)
-Create **public** GitHub repo `senzybiggy/forklab-virtax`, push this
-directory (no `.virtax-state`, no keys — `.gitignore` covers dist/
-node_modules/.env; spike state is created only in CI), then manually
-dispatch workflow `virtax-host-spike`. Read result:
-- PASS → real-cluster rehearsal numbers exist; still get GCP/server for
-  final demo ("own server" rule) if card approved.
-- FAIL at DKMS/kernel → GCP trial decision same day; engine work continues
-  on fake control plane meanwhile (parallel forks, port promotion).
-
-## Then
-26–28 Dec: parallel forks, port promotion/rollback, richer scenarios
-(migration rehearsal: run schema migration in fork, invariant = row
-counts + checksum), README numbers.
-29–30 Dec: demo script + ≤3min video on real cluster.
-31 Dec–1 Jan: submit early at virtax.dev/hackathon/submit, resubmit allowed.
-2 Jan: final check before 23:59 WAT. Winners 8 Jan.
+## Next
+1. Server decision (GCP trial card / other free KVM host).
+2. On server: scripts/host-spike.sh, then
+   `node dist/src/cli.js demo --parallel --markdown --out report.md`
+   and `--json --out report.json`; paste real numbers into README.
+3. If ingress works there: port promotion/rollback; else submit
+   gate-only with caveat stated.
+4. Record ≤3min video per docs/SUBMISSION.md, submit early at
+   virtax.dev/hackathon/submit (resubmission allowed, last counts),
+   final check before 2 Jan 23:59 WAT. Winners 8 Jan.
