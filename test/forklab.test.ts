@@ -4,7 +4,9 @@ import { control } from "virtax/testing";
 import { Ledger } from "../src/ledger.js";
 import { runRehearsal } from "../src/forklab.js";
 import { SdkAdapter } from "../src/adapter.js";
-import { demoScenarios } from "../src/scenarios.js";
+import { demoScenarios, SEED_SHELL } from "../src/scenarios.js";
+import { spawnSync } from "node:child_process";
+import { readFileSync, rmSync } from "node:fs";
 
 test("ledger hash chain verifies and detects tampering", () => {
   const l = new Ledger();
@@ -13,6 +15,26 @@ test("ledger hash chain verifies and detects tampering", () => {
   assert.equal(l.verify(), true);
   (l.all()[0].data as Record<string, unknown>).x = 999;
   assert.equal(l.verify(), false);
+});
+
+test("seed shell is valid sh and actually seeds (regression: &; syntax error)", () => {
+  // First host spike died at seed: commands joined with "; " put a ";"
+  // right after the backgrounded writer's "&" — `&;` is invalid sh.
+  assert.ok(!SEED_SHELL.includes("&;"), "seed must not contain &;");
+  const syntax = spawnSync("sh", ["-n"], { input: SEED_SHELL, encoding: "utf8" });
+  assert.equal(syntax.status, 0, `sh -n rejected seed: ${syntax.stderr}`);
+  // Execute it for real, then clean up the background writer.
+  try {
+    const run = spawnSync("sh", ["-c", SEED_SHELL], { encoding: "utf8", timeout: 10_000 });
+    assert.equal(run.status, 0, `seed exited ${run.status}: ${run.stderr}`);
+    assert.ok(run.stdout.includes("seeded"));
+    const ledger = readFileSync("/tmp/shop-ledger.txt", "utf8");
+    assert.ok(ledger.includes("120 sale") && ledger.includes("-40 refund"));
+  } finally {
+    spawnSync("pkill", ["-f", "shop-writer.sh"]);
+    rmSync("/tmp/shop-ledger.txt", { force: true });
+    rmSync("/tmp/shop-writer.sh", { force: true });
+  }
 });
 
 test("full rehearsal loop on Virtax fake control plane", async () => {
@@ -30,7 +52,7 @@ test("full rehearsal loop on Virtax fake control plane", async () => {
   try {
     const report = await runRehearsal(adapter, {
       image: "docker.io/library/busybox:latest",
-      seedShell: "printf '120 sale\\n' > /tmp/shop-ledger.txt",
+      seedShell: SEED_SHELL,
       scenarios: demoScenarios,
     });
     assert.equal(report.verdicts.length, demoScenarios.length);
