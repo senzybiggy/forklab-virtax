@@ -1,0 +1,29 @@
+name: virtax-host-spike
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  spike:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests (Virtax fake control plane)
+        run: |
+          npm ci --ignore-scripts
+          npm test
+          npm run demo:fake
+      - name: Host spike — /dev/kvm, kernel, virtax-install, machine boot
+        run: bash scripts/host-spike.sh
+      - name: Upload spike logs (no state/secrets)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spike-logs
+          path: |
+            .spike/cluster.toml
+          if-no-files-found: ignore
